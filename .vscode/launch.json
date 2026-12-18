@@ -1,0 +1,22 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Garmin CLI (interactive)",
+      "request": "launch",
+      "mainClass": "com.garmincli.Main",
+      "projectName": "garminv2-cli",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "Garmin CLI (endpoints)",
+      "request": "launch",
+      "mainClass": "com.garmincli.Main",
+      "projectName": "garminv2-cli",
+      "args": "endpoints",
+      "console": "integratedTerminal"
+    }
+  ]
+}
