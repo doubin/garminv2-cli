@@ -19,6 +19,26 @@ garmin> call activity-download activity_id=123 out=act.zip
 ```
 Pull-only; no webhooks. Endpoint paths come from Garmin's `connect-personal-api-python` client.
 
+## Export activities by name to CSV (Personal API)
+Find one or more activities by title over a date range and write their metrics (time, distance, pace, HR,
+calories, elevation) to a CSV file. Run `help activities` in the shell for the full reference.
+```
+garmin> activities name="Morning Run" back=7d                          # last 7 days -> activities.csv
+garmin> activities name="Morning Run" name=Parkrun back=3m out=runs.csv # several titles, last 3 months
+garmin> activities name="Morning Run,Lunch Ride" from=2026-10-01 to=2026-12-01 out=q4.csv
+garmin> activities name=park match=contains back=1y                    # substring match
+```
+One-shot: `./gradlew run --console=plain --args='activities name="Morning Run" back=3m out=runs.csv'`
+
+- `name=` title(s), comma-separated or repeated (required); matching is case-insensitive, whole title unless `match=contains`.
+- `back=` `7d` days, `2w` weeks, `3m` months, `1y` years (default `30d`); or `from=`/`to=` as `yyyy-MM-dd` (not both).
+- `out=` CSV base name (default `activities.csv`); a timestamp is added every run (e.g. `activities-20261222-101500.csv`) so files are never overwritten. Files are saved in `~/.garmin-cli/exports/` (outside the repo, so never committed) unless `out=` is an absolute path.
+- Columns: the Garmin website export columns (Activity Type, Date, Favorite, Title, Distance, Calories, Time, Avg HR ...
+  Max Elevation), then `Activity ID`, `Duration (s)` and every other field Garmin returns as `raw.<field>`; oldest first.
+  Fields the API doesn't supply are blank.
+- Matching ignores case and leading/trailing whitespace in both the titles you type and the Garmin titles.
+- Logging is brief by default (search range and names, then the number of records saved and the file path). Add `verbose` (or `-v`) to also log every page request, HTTP status and each activity checked and the titles seen: `activities name="Morning Run" back=3m verbose`.
+
 ## Prerequisites (partner/OAuth apps)
 1. Approved Garmin developer account + an app at https://developerportal.garmin.com (consumer key/secret).
 2. Register a redirect/callback URI (OAuth 2) and, for push data, an HTTPS webhook URL.

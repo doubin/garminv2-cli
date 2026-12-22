@@ -46,9 +46,20 @@ final class Csv {
         return out.toString();
     }
 
+    /** Parse JSON into Maps / Lists / Strings (numbers and booleans as text; null stays null). */
+    static Object parse(String json) { return new Parser(json).parseDocument(); }
+
+    /** Render a header and rows as RFC 4180 CSV text. */
+    static String write(List<String> header, List<List<String>> rows) {
+        StringBuilder out = new StringBuilder();
+        appendLine(out, header);
+        for (List<String> r : rows) appendLine(out, r);
+        return out.toString();
+    }
+
     // ------------------------------------------------------------------ flattening
 
-    private static void flatten(String prefix, Object value, Map<String, String> out) {
+    static void flatten(String prefix, Object value, Map<String, String> out) {
         if (value instanceof Map<?, ?> map) {
             if (map.isEmpty()) { if (!prefix.isEmpty()) out.put(prefix, ""); return; }
             for (Map.Entry<?, ?> e : map.entrySet()) {

@@ -2,7 +2,7 @@
   "java.configuration.updateBuildConfiguration": "automatic",
   "java.compile.nullAnalysis.mode": "disabled",
   "java.import.gradle.wrapper.enabled": true,
-  "java.import.gradle.user.home": "~/.gradle-personal",
+  "java.import.gradle.user.home": "/Users/timothyhs/.gradle-personal",
   "gradle.nestedProjects": false,
   "files.exclude": {
     "**/.gradle": true,

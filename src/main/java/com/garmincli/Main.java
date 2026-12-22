@@ -49,13 +49,14 @@ public final class Main {
         List<String> t = tokenize(line);
         try {
             switch (t.get(0).toLowerCase()) {
-                case "help", "?" -> help();
+                case "help", "?" -> { if (t.size() > 1 && t.get(1).toLowerCase().startsWith("act")) helpActivities(); else help(); }
                 case "setup" -> setup();
                 case "config" -> config(t);
                 case "auth" -> authCmd(t);
                 case "endpoints", "ls" -> endpoints(t.size() > 1 ? t.get(1) : null);
                 case "call", "c" -> call(t);
                 case "raw" -> raw(t);
+                case "activities", "acts" -> activities(t);
                 case "webhook" -> webhookCmd(t);
                 default -> System.out.println("Unknown command '" + t.get(0) + "'. Type 'help'.");
             }
@@ -83,9 +84,70 @@ public final class Main {
                                                                         (use out=result.csv to convert JSON to CSV)
                   raw <METHOD> <path> [k=v ...] [body=...] [out=...]
                                                   hit any URL/path not in the catalog
+                  activities name=<title[,title...]> [back=30d | from=<date> to=<date>] [match=exact|contains] [out=file.csv] [verbose]
+                                                  find activities by title and export time, distance, pace, HR,
+                                                  calories, elevation to CSV (Personal API mode). Run 'help activities'.
                   webhook start <port> | stop     receive Garmin push notifications locally
                   quit
                 """);
+    }
+
+    private void helpActivities() {
+        System.out.println("""
+                activities - export activities with matching titles to CSV   (alias: acts; Personal API mode only)
+
+                Usage
+                  activities name=<title>[,<title>...] [name=<title>] [back=<n>d|w|m|y] [from=<date>] [to=<date>]
+                             [match=exact|contains] [out=<file.csv>] [verbose]
+
+                Options
+                  name=      activity title(s) to find; comma-separate or repeat. Quote titles containing spaces:
+                             name="Morning Run,Lunch Ride". Required.
+                  back=      look back from today: 7d = 7 days, 2w = 2 weeks, 3m = 3 months, 1y = 1 year.
+                  from= to=  explicit range (yyyy-MM-dd; also accepts 7d / 3m / now). 'to' defaults to today.
+                             Use back= OR from=/to=, not both. Default when omitted: back=30d.
+                  match=     exact (default, case-insensitive, whole title) or contains (substring).
+                  verbose    also log page requests, HTTP status, every activity checked and the titles seen (-v / verbose=true).
+                  out=       CSV base name (default activities.csv), saved in
+                             ~/.garmin-cli/exports/ (outside git) unless you give an absolute path. A timestamp is added to every run, e.g.
+                             activities-20261222-101500.csv, so files are never overwritten.
+
+                CSV columns
+                  The Garmin website export columns (Activity Type, Date, Favorite, Title, Distance (km), Calories,
+                  Time, Avg HR ... Max Elevation), then Activity ID and Duration (s), then every other field Garmin
+                  returns for the activity as raw.<field> columns. Fields the API does not supply are blank.
+                  Rows are sorted oldest first. Paces are min/km. Titles match ignoring case and leading/trailing spaces.
+
+                Examples
+                  activities name="Morning Run" back=7d                       last 7 days
+                  activities name="Morning Run" name=Parkrun back=3m out=runs.csv   same titles, last 3 months
+                  activities name="Morning Run,Lunch Ride" from=2026-10-01 to=2026-12-01 out=q4.csv
+                  activities name=park match=contains back=1y                 any title containing 'park'
+                  ./gradlew run --console=plain --args='activities name="Morning Run" back=3m out=runs.csv'
+                """);
+    }
+
+    private void activities(List<String> t) throws Exception {
+        if (t.size() < 2) { helpActivities(); return; }
+        requireLogin();
+        if (!"personal".equals(cfg.mode()))
+            throw new IllegalStateException("'activities' uses the Personal API; switch with: config set auth.mode personal");
+        ActivityExport.Options o = ActivityExport.parseArgs(t.subList(1, t.size()), LocalDate.now(ZoneOffset.UTC));
+        java.util.function.Consumer<String> info = msg -> System.out.println("[activities] " + msg);
+        java.util.function.Consumer<String> debug = o.verbose() ? info : msg -> {};
+        info.accept("Searching " + o.from() + " -> " + o.to() + " for " + o.names() + " (" + (o.contains() ? "contains" : "exact") + " match)");
+        long t0 = System.currentTimeMillis();
+        ActivityExport.Found f = ActivityExport.fetch(client, o, debug);
+        debug.accept("Found " + f.all().size() + " activities in range, " + f.hits().size() + " match (" + (System.currentTimeMillis() - t0) + " ms)");
+        if (f.hits().size() < f.all().size()) {
+            Map<String, Integer> titles = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for (Map<String, Object> m : f.all()) titles.merge(String.valueOf(m.get("activityName")).strip(), 1, Integer::sum);
+            debug.accept("Titles in range: " + titles);
+        }
+        Path file = ActivityExport.uniquePath(o.out(), java.time.LocalDateTime.now());
+        debug.accept("Building CSV (" + f.hits().size() + " rows)...");
+        ActivityExport.write(file, ActivityExport.toCsv(f.hits()));
+        info.accept("Saved " + f.hits().size() + " record" + (f.hits().size() == 1 ? "" : "s") + " to " + file.toAbsolutePath());
     }
 
     // ------------------------------------------------------------------ setup / config / auth
