@@ -80,6 +80,7 @@ public final class Main {
                                                     id=123              path parameter
                                                     body=@file.json     request body (or inline JSON)
                                                     out=result.json     also save the response to a file
+                                                                        (use out=result.csv to convert JSON to CSV)
                   raw <METHOD> <path> [k=v ...] [body=...] [out=...]
                                                   hit any URL/path not in the catalog
                   webhook start <port> | stop     receive Garmin push notifications locally
@@ -218,7 +219,18 @@ public final class Main {
             String txt = r.text();
             String pretty = Json.looksLikeJson(txt) ? Json.pretty(txt) : txt;
             System.out.println(pretty);
-            if (out != null) { Files.writeString(Path.of(out), pretty); System.out.println("Saved to " + out); }
+            if (out != null) {
+                boolean csv = out.toLowerCase().endsWith(".csv") && Json.looksLikeJson(txt);
+                String content;
+                try {
+                    content = csv ? Csv.fromJson(txt) : pretty;
+                } catch (IllegalArgumentException e) {
+                    System.out.println("CSV conversion failed (" + e.getMessage() + "); saving raw JSON instead.");
+                    content = pretty;
+                }
+                Files.writeString(Path.of(out), content);
+                System.out.println("Saved to " + out);
+            }
         } else {
             String ext = r.contentType() != null && r.contentType().contains("zip") ? ".zip" : ".bin";
             Path f = Path.of(out != null ? out : "garmin-" + label + "-" + System.currentTimeMillis() + ext);
